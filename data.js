@@ -390,7 +390,7 @@ window.SIDONG = {
     {
       id: 'c6',
       title: '북서울미술관 · 등나무공원',
-      distance: '지하철 노원→하계 + 도보 10분',
+      distance: '지하철로 하계역 → 미술관까지 걸어서',
       fit: ['rain', 'dust', 'snow', 'cold', 'cloudy'],
       tags: ['비·미세먼지 날 실내', '관람 무료'],
       note: '실내 위주. 관람 무료, 월 휴관. 공원은 덤으로 한 바퀴만 돌기.',
