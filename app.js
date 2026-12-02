@@ -1100,6 +1100,11 @@
       '</article>';
   }
 
+  // 코스 8곳 — 2열 타일로 한눈에. 타일을 누르면 상세 시트가 열린다.
+  function courseReco(c) {
+    var m = wxMood(WX.now || WX.fallback);
+    return courseScore(c, m) > 0;
+  }
   function renderCourses() {
     var box = $('#courseList');
     if (!box) return;
@@ -1110,25 +1115,46 @@
       var c = x.course;
       var reco = idx < 3 && x.score > 0;
       var picked = state.lastCourseId === c.id;
-      return '<article class="card course' + (reco ? ' hero' : '') + (picked ? ' picked' : '') + '" id="course-' + esc(c.id) + '">' +
-        '<div class="card-top">' +
-          (reco ? '<span class="tag reco">오늘 추천</span>' : '') +
-          (c.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') +
-        '</div>' +
-        '<h3>' + esc(c.title) + '</h3>' +
-        '<p class="course-meta">' + esc(c.distance) + '</p>' +
-        '<p class="note">' + esc(c.note) + '</p>' +
-        '<div class="stops">' +
-          c.stops.map(function (s, i) {
-            return '<div class="stop">' +
-              '<div class="stop-name">' + (i + 1) + '. ' + esc(s.name) + '</div>' +
-              '<div class="stop-sub">' + esc(s.sub) + '</div>' +
-              '<div class="mapbtns"><a class="mapbtn" href="' + naverSearch(s.query) + '" target="_blank" rel="noopener">가보기</a></div>' +
-            '</div>';
-          }).join('') +
-        '</div>' +
-      '</article>';
+      var wtText = c.wtag || (c.tags && c.tags[0]) || '';
+      var wtag = wtText ? '<span class="tag wt">' + esc(wtText) + '</span>' : '';
+      return '<button type="button" class="ct' + (reco ? ' hero' : '') + (picked ? ' picked' : '') + '"' +
+        ' data-course="' + esc(c.id) + '" id="course-' + esc(c.id) + '">' +
+        '<span class="ct-top">' + wtag + (reco ? '<span class="tag reco">오늘 추천</span>' : '') + '</span>' +
+        '<span class="ct-name">' + esc(c.title) + '</span>' +
+        '<span class="ct-meta"><b>' + esc(c.dist || c.distance) + '</b>' +
+          (c.feat ? ' <i>·</i> ' + esc(c.feat) : '') + '</span>' +
+      '</button>';
     }).join('');
+  }
+
+  // 코스 상세 시트 — 경유지·준비 팁·가보기
+  function renderCourseSheet(id) {
+    var c = null;
+    (D.courses || []).forEach(function (x) { if (x.id === id) c = x; });
+    if (!c) return;
+    var reco = courseReco(c);
+    $('#csTitle').textContent = c.title;
+    $('#csBody').innerHTML =
+      '<div class="cs-tags">' +
+        (reco ? '<span class="tag reco">오늘 추천</span>' : '') +
+        (c.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') +
+      '</div>' +
+      '<p class="cs-meta">' + esc(c.distance) + '</p>' +
+      '<p class="cs-note">' + esc(c.note) + '</p>' +
+      '<div class="cs-label">가는 곳 <b>' + c.stops.length + '</b></div>' +
+      '<div class="stops">' +
+        c.stops.map(function (s, i) {
+          return '<div class="stop">' +
+            '<div class="stop-name">' + (i + 1) + '. ' + esc(s.name) + '</div>' +
+            '<div class="stop-sub">' + esc(s.sub) + '</div>' +
+            '<div class="mapbtns"><a class="mapbtn" href="' + naverSearch(s.query) + '" target="_blank" rel="noopener">가보기</a></div>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+      '<button class="btn-outline cs-close" data-csclose>닫기</button>';
+    openSheet('sheetCourse');
+    var sc = $('#sheetCourse');
+    if (sc) sc.scrollTop = 0;
   }
 
   // 인스타·동네에서 뜨는 가볼 곳·카페·식당 — 코스와 별개로 늘 보여 줌
@@ -1153,9 +1179,21 @@
       '</div>' +
       shown.map(function (h) {
         return '<article class="card hot" data-kind="' + esc(h.kind || '') + '">' +
-          (h.img
-            ? '<span class="hot-photo"><img src="' + esc(h.img) + '" alt="' + esc(h.name) + ' 사진" loading="lazy" decoding="async" onerror="this.closest(\'.hot-photo\').style.display=\'none\'"></span>'
-            : '') +
+          (function () {
+            var imgs = (h.imgs && h.imgs.length) ? h.imgs : (h.img ? [h.img] : []);
+            if (!imgs.length) return '';
+            if (imgs.length === 1) {
+              return '<span class="hot-photo"><img src="' + esc(imgs[0]) + '" alt="' + esc(h.name) + ' 사진" loading="lazy" decoding="async" onerror="this.closest(\'.hot-photo\').style.display=\'none\'"></span>';
+            }
+            return '<div class="hgal">' +
+              '<div class="hgal-track">' +
+                imgs.map(function (src, i) {
+                  return '<img src="' + esc(src) + '" alt="' + esc(h.name) + ' 사진 ' + (i + 1) + '" loading="lazy" decoding="async">';
+                }).join('') +
+              '</div>' +
+              '<span class="hgal-n">1/' + imgs.length + '</span>' +
+            '</div>';
+          })() +
           '<div class="card-top">' +
             '<span class="tag kind ' + esc(h.kind || '') + '">' + esc(hotKindLabel(h.kind)) + '</span>' +
             '<span class="tag">' + esc(h.cat) + '</span>' +
@@ -1173,6 +1211,19 @@
         hotFilter = b.getAttribute('data-kind') || 'all';
         renderHot();
       });
+    });
+    // 사진 갤러리 — 쓱 넘기면 1/3 배지가 따라 움직임
+    Array.prototype.forEach.call(box.querySelectorAll('.hgal'), function (g) {
+      var track = g.querySelector('.hgal-track');
+      var badge = g.querySelector('.hgal-n');
+      if (!track || !badge) return;
+      track.addEventListener('scroll', function () {
+        var n = track.children.length;
+        var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)) + 1;
+        i = Math.min(Math.max(i, 1), n);
+        var t = i + '/' + n;
+        if (badge.textContent !== t) badge.textContent = t;
+      }, { passive: true });
     });
   }
   function hotKindLabel(k) {
@@ -1243,9 +1294,24 @@
     state.lastCourseId = pick.id;
     save();
     renderCourses();
-    var el = document.getElementById('course-' + pick.id);
-    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    renderCourseSheet(pick.id);
   });
+
+  // 타일 누르면 상세 시트
+  var courseBox = $('#courseList');
+  if (courseBox) {
+    courseBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-course]');
+      if (!b) return;
+      renderCourseSheet(b.getAttribute('data-course'));
+    });
+  }
+  var sheetCourse = $('#sheetCourse');
+  if (sheetCourse) {
+    sheetCourse.addEventListener('click', function (e) {
+      if (e.target.closest('[data-csclose]')) closeSheets();
+    });
+  }
 
   // ── 시작 ────────────────────────────────
   renderMoods();
