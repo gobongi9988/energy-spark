@@ -275,8 +275,8 @@ a.btn-primary{text-decoration:none}
 
 /* 카테고리 배지 — 가볼 곳·카페·식당 색을 또렷하게 */
 .tag.kind{font-weight:800}
-.tag.kind.shop{background:color-mix(in srgb, var(--point) 20%, var(--surface-2));color:color-mix(in srgb, var(--point) 78%, var(--ink))}
-.tag.kind.cafe{background:color-mix(in srgb, var(--accent) 18%, var(--surface-2));color:color-mix(in srgb, var(--accent) 82%, var(--ink))}
+.tag.kind.shop{background:color-mix(in srgb, var(--point) 30%, var(--surface-2));color:color-mix(in srgb, var(--point) 42%, var(--ink))}
+.tag.kind.cafe{background:color-mix(in srgb, var(--accent) 26%, var(--surface-2));color:color-mix(in srgb, var(--accent) 68%, var(--ink))}
 .tag.kind.food{background:color-mix(in srgb, var(--ink) 90%, var(--surface-2));color:var(--bg)}
 
 /* ── 핫플 주요 메뉴 · 가격 ─────────────── */
