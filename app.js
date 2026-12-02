@@ -1056,7 +1056,7 @@
       return h.menuNote ? '<p class="hmenu-none">' + esc(h.menuNote) + '</p>' : '';
     }
     return '<div class="hmenu">' +
-      '<span class="hmenu-t">주요 메뉴</span>' +
+      '<span class="hmenu-t">' + esc(h.menuLabel || '주요 메뉴') + '</span>' +
       '<div class="hmenu-grid">' +
         h.menu.map(function (m) {
           return '<span class="hm"><b>' + esc(m.n) + '</b><i>' + esc(m.p) + '</i></span>';
@@ -1131,20 +1131,35 @@
     }).join('');
   }
 
-  // 인스타·동네에서 뜨는 카페·빵집·맛집 — 코스와 별개로 늘 보여 줌
+  // 인스타·동네에서 뜨는 가볼 곳·카페·식당 — 코스와 별개로 늘 보여 줌
+  var HOT_KINDS = [ { k: 'all', t: '전체' }, { k: 'shop', t: '가볼 곳' }, { k: 'cafe', t: '카페' }, { k: 'food', t: '식당' } ];
+  var hotFilter = 'all';
   function renderHot() {
     var box = $('#hotList');
     if (!box) return;
     var list = D.hotplaces || [];
     if (!list.length) { box.innerHTML = ''; return; }
+    var counts = { all: list.length, shop: 0, cafe: 0, food: 0 };
+    list.forEach(function (h) { if (counts[h.kind] != null) counts[h.kind]++; });
+    if (hotFilter !== 'all' && !counts[hotFilter]) hotFilter = 'all';
+    var shown = list.filter(function (h) { return hotFilter === 'all' || h.kind === hotFilter; });
     box.innerHTML =
-      '<div class="section-head"><h2>인스타에서 핫한 데</h2><span class="count">카페·브런치·맛집 ' + list.length + '곳</span></div>' +
-      list.map(function (h) {
-        return '<article class="card hot">' +
+      '<div class="section-head"><h2>인스타에서 핫한 데</h2><span class="count">가볼 곳·카페·식당 ' + list.length + '곳</span></div>' +
+      '<div class="hfilter">' +
+        HOT_KINDS.map(function (x) {
+          return '<button type="button" class="hf' + (hotFilter === x.k ? ' on' : '') + '" data-kind="' + x.k + '">' +
+            esc(x.t) + ' <b>' + counts[x.k] + '</b></button>';
+        }).join('') +
+      '</div>' +
+      shown.map(function (h) {
+        return '<article class="card hot" data-kind="' + esc(h.kind || '') + '">' +
           (h.img
             ? '<span class="hot-photo"><img src="' + esc(h.img) + '" alt="' + esc(h.name) + ' 사진" loading="lazy" decoding="async" onerror="this.closest(\'.hot-photo\').style.display=\'none\'"></span>'
             : '') +
-          '<div class="card-top"><span class="tag accent">' + esc(h.cat) + '</span></div>' +
+          '<div class="card-top">' +
+            '<span class="tag kind ' + esc(h.kind || '') + '">' + esc(hotKindLabel(h.kind)) + '</span>' +
+            '<span class="tag">' + esc(h.cat) + '</span>' +
+          '</div>' +
           '<h3>' + esc(h.name) + '</h3>' +
           '<p class="hot-addr">' + esc(h.addr) + '</p>' +
           '<p class="hot-note">' + esc(h.note) + '</p>' +
@@ -1153,6 +1168,16 @@
           '<div class="mapbtns"><a class="mapbtn" href="' + naverSearch(h.query) + '" target="_blank" rel="noopener">가보기</a></div>' +
         '</article>';
       }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.hf'), function (b) {
+      b.addEventListener('click', function () {
+        hotFilter = b.getAttribute('data-kind') || 'all';
+        renderHot();
+      });
+    });
+  }
+  function hotKindLabel(k) {
+    for (var i = 0; i < HOT_KINDS.length; i++) { if (HOT_KINDS[i].k === k) return HOT_KINDS[i].t; }
+    return '가볼 곳';
   }
 
   function renderWalk() {
