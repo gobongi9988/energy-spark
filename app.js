@@ -959,22 +959,93 @@
   });
 
   // ── 산책 ────────────────────────────────
-  function bandNow() {
-    var h = new Date().getHours();
-    if (h >= 5 && h < 10) return '아침';
-    if (h >= 10 && h < 17) return '낮';
-    if (h >= 17 && h < 21) return '저녁';
-    return '밤';
+  // 2026-12-02 12:11 상계동 실측값. 실시간 호출이 실패하면 이 값으로 보여 준다.
+  var WX = {
+    lat: 37.6542,
+    lon: 127.0568,
+    fallback: { temp: 10, tmax: 13, tmin: 2, code: 3, precip: 54, wind: 4,
+                pm10: 41, pm25: 19, at: '2026-12-02 11:00', live: false },
+    now: null
+  };
+  function wxLabel(code) {
+    if (code === 0) return '맑음';
+    if (code === 1) return '대체로 맑음';
+    if (code === 2) return '구름 조금';
+    if (code === 3) return '흐림';
+    if (code === 45 || code === 48) return '안개';
+    if (code >= 51 && code <= 57) return '이슬비';
+    if (code >= 61 && code <= 67) return '비';
+    if (code >= 71 && code <= 77) return '눈';
+    if (code >= 80 && code <= 82) return '소나기';
+    if (code === 85 || code === 86) return '소낙눈';
+    if (code >= 95) return '천둥·번개';
+    return '흐림';
   }
-  function coursePool() {
-    var band = bandNow(), day = new Date().getDay();
-    var list = D.courses.filter(function (c) {
-      return c.bands.indexOf(band) >= 0 && (c.closedDays || []).indexOf(day) < 0;
-    });
-    if (!list.length) {
-      list = D.courses.filter(function (c) { return (c.closedDays || []).indexOf(day) < 0; });
+  function wxIsRain(code) {
+    return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+  }
+  function wxIsSnow(code) {
+    return (code >= 71 && code <= 77) || code === 85 || code === 86;
+  }
+  function wxIcon(code) {
+    var c = wxIsSnow(code) ? 'snow' : wxIsRain(code) ? 'rain' : code <= 1 ? 'sun' : 'cloud';
+    if (c === 'sun') {
+      return '<svg class="wx-ic" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="7.5"/><g><path d="M20 4v4.5M20 31.5V36M4 20h4.5M31.5 20H36M8.7 8.7l3.2 3.2M28.1 28.1l3.2 3.2M31.3 8.7l-3.2 3.2M11.9 28.1l-3.2 3.2"/></g></svg>';
     }
-    return list;
+    if (c === 'cloud') {
+      return '<svg class="wx-ic" viewBox="0 0 40 40" aria-hidden="true"><path d="M12.5 29h16a6.5 6.5 0 0 0 .6-13 9 9 0 0 0-17.2-1.7A7 7 0 0 0 12.5 29z"/></svg>';
+    }
+    if (c === 'rain') {
+      return '<svg class="wx-ic" viewBox="0 0 40 40" aria-hidden="true"><path d="M12.5 24h16a6.5 6.5 0 0 0 .6-13 9 9 0 0 0-17.2-1.7A7 7 0 0 0 12.5 24z"/><path d="M14 28.5l-2 5M21 28.5l-2 5M28 28.5l-2 5"/></svg>';
+    }
+    return '<svg class="wx-ic" viewBox="0 0 40 40" aria-hidden="true"><path d="M12.5 25h16a6.5 6.5 0 0 0 .6-13 9 9 0 0 0-17.2-1.7A7 7 0 0 0 12.5 25z"/><g class="fl"><path d="M14 30v2M20 31v2M26 30v2M11 34v1M23 35v1M31 34v1"/></g></svg>';
+  }
+  function pmGrade(v, kind) {
+    if (v == null || isNaN(v)) return null;
+    if (kind === 'pm25') return v <= 15 ? '좋음' : v <= 35 ? '보통' : v <= 75 ? '나쁨' : '매우 나쁨';
+    return v <= 30 ? '좋음' : v <= 80 ? '보통' : v <= 150 ? '나쁨' : '매우 나쁨';
+  }
+  function wxAir(w) {
+    var a = pmGrade(w.pm25, 'pm25'), b = pmGrade(w.pm10, 'pm10');
+    var order = { '좋음': 0, '보통': 1, '나쁨': 2, '매우 나쁨': 3 };
+    if (!a && !b) return null;
+    var g = !a ? b : !b ? a : (order[a] >= order[b] ? a : b);
+    return g;
+  }
+  function wxMood(w) {
+    var h = new Date().getHours();
+    var rain = wxIsRain(w.code) || w.precip >= 60;
+    var snow = wxIsSnow(w.code);
+    var clear = !rain && !snow && w.code <= 1;
+    var dust = (w.pm10 != null && w.pm10 >= 81) || (w.pm25 != null && w.pm25 >= 36);
+    var cold = w.tmin <= 3 || w.temp <= 5;
+    var night = h >= 17 || h < 7;
+    return { rain: rain, snow: snow, clear: clear, dust: dust, cold: cold, night: night,
+             cloudy: !(rain || snow || clear) };
+  }
+  function wxTip(m, w) {
+    if (m.snow) return '눈 소식. 계단·오르막은 빼고 평지나 실내 코스로.';
+    if (m.rain) return '비 올 확률 ' + w.precip + '%. 우산 챙기고 실내나 짧은 마실로.';
+    var air = wxAir(w);
+    if (m.dust) return '미세먼지 ' + air + '. 야외 코스는 접고 실내 코스로.';
+    if (m.cold) return '찬바람 부는 ' + Math.round(w.temp) + '도. 목도리 챙기고 숲이거나 실내 위주로.';
+    if (m.clear) return '맑음. 탁 트인 코스가 제일 좋은 날. 해 질 무렵이 딱.';
+    return '흐림 ' + Math.round(w.temp) + '도. 짧게 한 바퀴 돌기 좋음.';
+  }
+  function courseScore(c, m) {
+    var weight = { rain: 5, snow: 6, dust: 5, clear: 3, cold: 2, night: 2, cloudy: 1 };
+    var s = 0;
+    (c.fit || []).forEach(function (k) { if (m[k]) s += weight[k] || 1; });
+    (c.noGo || []).forEach(function (k) { if (m[k]) s -= 9; });
+    return s;
+  }
+  function sortedCourses() {
+    var m = wxMood(WX.now || WX.fallback);
+    return D.courses.map(function (c, i) {
+      return { course: c, score: courseScore(c, m), order: i };
+    }).sort(function (a, b) {
+      return b.score - a.score || a.order - b.order;
+    });
   }
   function naverSearch(name) {
     return 'https://map.naver.com/p/search/' + encodeURIComponent(name);
@@ -995,38 +1066,69 @@
     '</div>';
   }
 
-  function renderWalk() {
-    var band = bandNow();
-    $('#walkSub').textContent = '지금은 ' + band + '. 이 시간에 맞는 코스만 골라줌.';
-    var c = D.courses.filter(function (x) { return x.id === state.lastCourseId; })[0];
-    if (c && (c.closedDays || []).indexOf(new Date().getDay()) >= 0) { state.lastCourseId = null; save(); c = null; }
-    var box = $('#walkResult');
-    if (!c) {
-      box.innerHTML = '<div class="card"><p class="note" style="margin:0">코스 뽑기 누르면 하나 나옴. ' + esc(band) + '에 걸을 만한 것만.</p></div>';
-    } else {
-      box.innerHTML =
-        '<article class="card hero">' +
-          '<div class="card-top">' +
-            '<span class="tag accent">' + esc(band) + '</span>' +
-            '<span class="tag">' + esc(c.total) + '</span>' +
-            '<span class="tag">' + esc(c.distance) + '</span>' +
+  function renderWeather() {
+    var box = $('#weatherCard');
+    if (!box) return;
+    var w = WX.now || WX.fallback;
+    var m = wxMood(w);
+    var air = wxAir(w);
+    var airCls = air === '좋음' ? 'good' : air === '나쁨' ? 'bad' : air === '매우 나쁨' ? 'bad' : 'mid';
+    box.innerHTML =
+      '<article class="card wx">' +
+        '<div class="wx-top">' +
+          '<div class="wx-left">' + wxIcon(w.code) +
+            '<div><div class="wx-temp">' + Math.round(w.temp) + '<span>°</span></div>' +
+            '<div class="wx-cond">' + esc(wxLabel(w.code)) + '</div></div>' +
           '</div>' +
-          '<h3>' + esc(c.title) + '</h3>' +
-          '<p class="note">' + esc(c.note) + '</p>' +
-          '<div class="stops">' +
-            c.stops.map(function (s, i) {
-              return '<div class="stop">' +
-                '<div class="stop-name">' + (i + 1) + '. ' + esc(s.name) + '</div>' +
-                '<div class="stop-sub">' + esc(s.sub) + '</div>' +
-                '<div class="mapbtns">' +
-                  '<a class="mapbtn" href="' + naverSearch(s.query) + '" target="_blank" rel="noopener">가보기</a>' +
-                '</div>' +
-              '</div>';
-            }).join('') +
+          '<div class="wx-right">' +
+            '<span>최고 <b>' + Math.round(w.tmax) + '°</b></span>' +
+            '<span>최저 <b>' + Math.round(w.tmin) + '°</b></span>' +
           '</div>' +
-        '</article>';
-    }
-    renderHot();
+        '</div>' +
+        '<div class="wx-rows">' +
+          '<span><b>강수</b> ' + w.precip + '%</span>' +
+          '<span><b>바람</b> ' + Math.round(w.wind) + 'km/h</span>' +
+          (air ? '<span class="wx-air"><i class="airdot ' + airCls + '"></i> 미세먼지 ' + esc(air) + '</span>' : '') +
+        '</div>' +
+        '<p class="wx-tip">' + esc(wxTip(m, w)) + '</p>' +
+        '<p class="wx-src">' + (w.live
+          ? '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'
+          : '<a href="https://developer.apple.com/weatherkit/data-source-attribution/" target="_blank" rel="noopener">&#xF8FF; Weather</a>') +
+          ' · <a href="https://www.airkorea.or.kr/" target="_blank" rel="noopener">AirKorea</a>' +
+          ' · ' + (w.live ? '지금' : esc(w.at) + ' 기준') +
+        '</p>' +
+      '</article>';
+  }
+
+  function renderCourses() {
+    var box = $('#courseList');
+    if (!box) return;
+    var list = sortedCourses();
+    var count = $('#courseCount');
+    if (count) count.textContent = list.length + '곳';
+    box.innerHTML = list.map(function (x, idx) {
+      var c = x.course;
+      var reco = idx < 3 && x.score > 0;
+      var picked = state.lastCourseId === c.id;
+      return '<article class="card course' + (reco ? ' hero' : '') + (picked ? ' picked' : '') + '" id="course-' + esc(c.id) + '">' +
+        '<div class="card-top">' +
+          (reco ? '<span class="tag reco">오늘 추천</span>' : '') +
+          (c.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') +
+        '</div>' +
+        '<h3>' + esc(c.title) + '</h3>' +
+        '<p class="course-meta">' + esc(c.distance) + '</p>' +
+        '<p class="note">' + esc(c.note) + '</p>' +
+        '<div class="stops">' +
+          c.stops.map(function (s, i) {
+            return '<div class="stop">' +
+              '<div class="stop-name">' + (i + 1) + '. ' + esc(s.name) + '</div>' +
+              '<div class="stop-sub">' + esc(s.sub) + '</div>' +
+              '<div class="mapbtns"><a class="mapbtn" href="' + naverSearch(s.query) + '" target="_blank" rel="noopener">가보기</a></div>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</article>';
+    }).join('');
   }
 
   // 인스타·동네에서 뜨는 카페·빵집·맛집 — 코스와 별개로 늘 보여 줌
@@ -1036,7 +1138,7 @@
     var list = D.hotplaces || [];
     if (!list.length) { box.innerHTML = ''; return; }
     box.innerHTML =
-      '<div class="section-head"><h2>인스타에서 핫한 데</h2><span class="count">카페·빵집·맛집 ' + list.length + '곳</span></div>' +
+      '<div class="section-head"><h2>인스타에서 핫한 데</h2><span class="count">카페·브런치·맛집 ' + list.length + '곳</span></div>' +
       list.map(function (h) {
         return '<article class="card hot">' +
           (h.img
@@ -1052,12 +1154,72 @@
         '</article>';
       }).join('');
   }
+
+  function renderWalk() {
+    var sub = $('#walkSub');
+    if (sub) sub.textContent = '오늘 날씨 보고, 지금 걸을 만한 코스만 위로 올림.';
+    renderWeather();
+    renderCourses();
+    renderHot();
+  }
+
+  function loadWeather() {
+    var base = 'https://api.open-meteo.com/v1/forecast?latitude=' + WX.lat + '&longitude=' + WX.lon +
+      '&current=temperature_2m,weather_code,wind_speed_10m' +
+      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+      '&timezone=Asia%2FSeoul&forecast_days=1';
+    function done(j) {
+      try {
+        var cur = j.current, d = j.daily;
+        WX.now = {
+          temp: Math.round(cur.temperature_2m),
+          tmax: Math.round(d.temperature_2m_max[0]),
+          tmin: Math.round(d.temperature_2m_min[0]),
+          code: cur.weather_code,
+          precip: d.precipitation_probability_max[0] == null ? 0 : d.precipitation_probability_max[0],
+          wind: cur.wind_speed_10m,
+          pm10: null, pm25: null, at: '', live: true
+        };
+        renderWeather();
+        renderCourses();
+        loadAir();
+      } catch (e) {}
+    }
+    try {
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 7000) : null;
+      fetch(base, ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
+        return r.json();
+      }).then(function (j) {
+        if (timer) clearTimeout(timer);
+        if (j && j.current) done(j);
+      }).catch(function () { if (timer) clearTimeout(timer); });
+    } catch (e) {}
+  }
+  function loadAir() {
+    var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + WX.lat + '&longitude=' + WX.lon +
+      '&current=pm10,pm2_5&timezone=Asia%2FSeoul';
+    try {
+      fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+        if (!WX.now || !j || !j.current) return;
+        if (j.current.pm10 != null) WX.now.pm10 = j.current.pm10;
+        if (j.current.pm2_5 != null) WX.now.pm25 = j.current.pm2_5;
+        renderWeather();
+        renderCourses();
+      }).catch(function () {});
+    } catch (e) {}
+  }
   $('#walkRoll').addEventListener('click', function () {
-    var pool = coursePool();
-    if (!pool.length) { toast('지금 시간엔 코스가 없음'); return; }
-    var c = pickRandom(pool, state.lastCourseId);
-    state.lastCourseId = c.id;
-    save(); renderWalk();
+    var list = sortedCourses();
+    var pool = list.filter(function (x) { return x.score > 0; });
+    if (!pool.length) pool = list;
+    var pick = pickRandom(pool.map(function (x) { return x.course; }), state.lastCourseId);
+    if (!pick) return;
+    state.lastCourseId = pick.id;
+    save();
+    renderCourses();
+    var el = document.getElementById('course-' + pick.id);
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
   // ── 시작 ────────────────────────────────
@@ -1066,4 +1228,5 @@
   renderFav();
   renderBody();
   renderWalk();
+  loadWeather();
 })();

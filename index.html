@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="assets/dachshund-180.png">
 <link rel="icon" href="assets/dachshund.png" sizes="512x512" type="image/png">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="stylesheet" href="styles.css?v=20261128n">
+<link rel="stylesheet" href="styles.css?v=20261202a">
 </head>
 <body>
 <div class="app">
@@ -82,12 +82,19 @@
     <!-- 4. 산책 -->
     <section class="screen" id="screen-walk">
       <h1>동네 한 바퀴</h1>
-      <p class="sub" id="walkSub">지금 시간대에 맞는 코스 하나. 검색 안 해도 됨.</p>
+      <p class="sub" id="walkSub">오늘 날씨 보고, 지금 걸을 만한 코스만 위로 올림.</p>
 
-      <div id="walkResult" class="stack"></div>
-      <button class="btn-primary big" id="walkRoll">코스 뽑기</button>
+      <div id="weatherCard" class="wx-wrap"></div>
+
+      <div class="section-head">
+        <h2>오늘의 산책 코스</h2>
+        <span class="count" id="courseCount"></span>
+      </div>
+      <div id="courseList" class="stack"></div>
+      <button class="btn-outline" id="walkRoll">오늘 코스 중에 하나만 뽑기</button>
+
       <div id="hotList"></div>
-      <p class="foot">상계주공3단지(동일로215길 48) 기준 · 가보기 누르면 네이버지도로 열림<br>사진은 가게 블로그·지도 리뷰에서, 메뉴·가격은 매장 메뉴 기준(2026년 11월 확인, 바뀔 수 있음)</p>
+      <p class="foot">상계주공3단지(동일로215길 48) 기준 · 가보기 누르면 네이버지도로 열림<br>사진은 가게 블로그·지도 리뷰에서, 메뉴·가격은 매장 메뉴 기준(2026년 12월 확인, 바뀔 수 있음)</p>
     </section>
   </main>
 
@@ -202,7 +209,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="data.js?v=20261128n"></script>
-<script src="app.js?v=20261128n"></script>
+<script src="data.js?v=20261202a"></script>
+<script src="app.js?v=20261202a"></script>
 </body>
 </html>

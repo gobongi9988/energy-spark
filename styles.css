@@ -558,3 +558,46 @@ body.has-dock.dock-open .app{padding-bottom:calc(340px + env(safe-area-inset-bot
   margin:2px 0 8px;text-align:center;font-size:11px;line-height:1.45;color:var(--muted);
   letter-spacing:-.01em;
 }
+
+/* ── 산책 · 오늘 날씨 ─────────────────── */
+.wx-wrap{margin-bottom:18px}
+.card.wx{padding:16px 16px 12px}
+.wx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.wx-left{display:flex;align-items:center;gap:12px;min-width:0}
+.wx-ic{
+  width:40px;height:40px;flex:0 0 auto;fill:none;
+  stroke:var(--accent);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;
+}
+.wx-temp{font-size:33px;line-height:1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.wx-temp span{font-size:19px;font-weight:700;margin-left:1px;vertical-align:6px}
+.wx-cond{font-size:13px;color:var(--muted);margin-top:5px;letter-spacing:-.01em}
+.wx-right{
+  display:flex;flex-direction:column;gap:4px;text-align:right;
+  font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:3px;
+}
+.wx-right b{color:var(--ink);font-weight:800}
+.wx-rows{
+  display:flex;flex-wrap:wrap;gap:6px 13px;margin-top:12px;padding-top:11px;
+  border-top:1px solid var(--line);font-size:12px;color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+.wx-rows b{font-weight:800;color:var(--ink);margin-right:2px;font-size:11px}
+.wx-air{display:inline-flex;align-items:center;gap:5px}
+.airdot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.airdot.good{background:#4c9a6a}
+.airdot.mid{background:#d3a13c}
+.airdot.bad{background:var(--accent)}
+.wx-tip{margin-top:10px;font-size:13px;line-height:1.5;letter-spacing:-.01em;word-break:keep-all}
+.wx-src{margin-top:8px;font-size:10px;color:var(--muted);letter-spacing:-.01em}
+.wx-src a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+
+/* ── 산책 코스 목록 ───────────────────── */
+#courseList{margin-bottom:14px}
+.card.course{padding:16px}
+.card.course h3{font-size:17px;margin-bottom:3px}
+.course-meta{font-size:12px;color:var(--muted);margin-bottom:8px;font-variant-numeric:tabular-nums}
+.card.course .note{font-size:12.8px;line-height:1.5;margin-bottom:10px;word-break:keep-all}
+.card.course.picked{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow)}
+.card.course .stop{padding:11px 12px}
+.card.course .stop-name{font-size:14px}
+#screen-walk > .btn-outline{margin-bottom:4px}
