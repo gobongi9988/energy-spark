@@ -212,7 +212,11 @@
       if (name === 'music') { if (!player.userCollapsed) setDockOpen(true, true); }
       else if (player.open) setDockOpen(false, true);
     }
-    if (name === 'walk') renderWalk();
+    if (name === 'walk') {
+      renderWalk();
+      // 10분 넘게 안 열었으면 지금 기준으로 다시
+      if (!WX.updatedAt || Date.now() - WX.updatedAt > 600000) refreshNow(false);
+    }
     if (name === 'body') renderBody();
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
@@ -965,8 +969,89 @@
     lon: 127.0568,
     fallback: { temp: 10, tmax: 13, tmin: 2, code: 3, precip: 54, wind: 4,
                 pm10: 41, pm25: 19, at: '2026-12-02 11:00', live: false },
-    now: null
+    now: null,
+    hours: [],
+    updatedAt: 0
   };
+  // 앞으로 8시간 시간대별 강수 — 현재 시각 시간대부터
+  function wxTakeHours(j) {
+    if (!j || !j.hourly || !j.hourly.time || !j.hourly.time.length) return [];
+    var times = j.hourly.time;
+    var mm = j.hourly.precipitation || [];
+    var pp = j.hourly.precipitation_probability || [];
+    var wc = j.hourly.weathercode || [];
+    var key = (j.current && j.current.time) ? j.current.time.slice(0, 13) : '';
+    var start = 0;
+    if (key) {
+      for (var i = 0; i < times.length; i++) {
+        if (times[i].slice(0, 13) >= key) { start = i; break; }
+      }
+    }
+    var out = [];
+    for (var k = start; k < times.length && out.length < 8; k++) {
+      out.push({
+        t: times[k],
+        h: parseInt(times[k].slice(11, 13), 10),
+        day: times[k].slice(0, 10),
+        mm: mm[k] == null ? 0 : Math.max(0, mm[k]),
+        p: pp[k] == null ? 0 : pp[k],
+        code: wc[k] == null ? 0 : wc[k]
+      });
+    }
+    return out;
+  }
+  function wxWet(h) {
+    return h.mm >= 0.1 || wxIsRain(h.code) || wxIsSnow(h.code);
+  }
+  function wxClock(h, day0, plusHour) {
+    var hr = plusHour ? (h.h + 1) % 24 : h.h;
+    var crosses = plusHour && h.h === 23;
+    var dayOff = (h.day === day0 ? 0 : 1) + (crosses ? 1 : 0);
+    var pre = dayOff === 1 ? '내일 ' : dayOff >= 2 ? '모레 ' : '';
+    return pre + hr + '시';
+  }
+  function wxSummary(hours) {
+    if (!hours || !hours.length) return null;
+    var day0 = hours[0].day;
+    var first = -1;
+    for (var i = 0; i < hours.length; i++) { if (wxWet(hours[i])) { first = i; break; } }
+    if (first < 0) {
+      var mp = 0;
+      for (var q = 0; q < hours.length; q++) { if (hours[q].p > mp) mp = hours[q].p; }
+      return { kind: 'calm', text: '앞으로 ' + hours.length + '시간 비 소식 없음' + (mp >= 50 ? ' (확률 최대 ' + mp + '%)' : '') };
+    }
+    var snow = hours[first].mm > 0.1 && wxIsSnow(hours[first].code);
+    var label = snow ? '눈' : '비';
+    var last = first;
+    for (var j = first; j < hours.length; j++) { if (wxWet(hours[j])) last = j; }
+    var max = 0;
+    for (var m = first; m <= last; m++) { if (hours[m].mm > max) max = hours[m].mm; }
+    var startTxt = wxClock(hours[first], day0);
+    var endTxt = wxClock(hours[last], day0, true);
+    var text = first === 0
+      ? '지금 ' + label + ' 와 · ' + endTxt + '까지'
+      : startTxt + '부터 ' + label + ' · ' + endTxt + '까지';
+    if (max >= 0.1) text += ' (한때 ' + max.toFixed(1) + 'mm)';
+    return { kind: snow ? 'snow' : 'rain', text: text, label: label, at: startTxt, max: max };
+  }
+  function wxHourStrip(hours) {
+    if (!hours || !hours.length) return '';
+    return '<div class="wx-hour">' + hours.map(function (h, i) {
+      var cls = 'hx';
+      if (i === 0) cls += ' now';
+      if (h.mm >= 0.1 && wxIsSnow(h.code)) cls += ' snow';
+      else if (h.mm >= 3) cls += ' heavy';
+      else if (h.mm >= 0.1 || wxIsRain(h.code)) cls += ' rain';
+      else if (h.p >= 50) cls += ' maybe';
+      var mmTxt = h.mm >= 0.1 ? (h.mm >= 10 ? String(Math.round(h.mm)) : h.mm.toFixed(1)) : '–';
+      var t = i === 0 ? '지금' : h.h + '시';
+      return '<span class="' + cls + '" title="' + esc(t + ' 강수 ' + h.mm.toFixed(1) + 'mm · ' + h.p + '%') + '">' +
+        '<span class="hx-h">' + esc(t) + '</span>' +
+        '<span class="hx-v">' + esc(mmTxt) + '</span>' +
+        '<span class="hx-p">' + h.p + '%</span>' +
+        '</span>';
+    }).join('') + '</div>';
+  }
   function wxLabel(code) {
     if (code === 0) return '맑음';
     if (code === 1) return '대체로 맑음';
@@ -1025,7 +1110,10 @@
   }
   function wxTip(m, w) {
     if (m.snow) return '눈 소식. 계단·오르막은 빼고 평지나 실내 코스로.';
-    if (m.rain) return '비 올 확률 ' + w.precip + '%. 우산 챙기고 실내나 짧은 마실로.';
+    if (m.rain) {
+      var s = wxSummary(WX.hours);
+      return (s && s.kind !== 'calm' ? s.at + '부터 비. 그 전에 돌거나 우산 챙겨.' : '비 올 확률 ' + w.precip + '%. 우산 챙기고 실내나 짧은 마실로.');
+    }
     var air = wxAir(w);
     if (m.dust) return '미세먼지 ' + air + '. 야외 코스는 접고 실내 코스로.';
     if (m.cold) return '찬바람 부는 ' + Math.round(w.temp) + '도. 목도리 챙기고 숲이거나 실내 위주로.';
@@ -1073,6 +1161,7 @@
     var m = wxMood(w);
     var air = wxAir(w);
     var airCls = air === '좋음' ? 'good' : air === '나쁨' ? 'bad' : air === '매우 나쁨' ? 'bad' : 'mid';
+    var sum = WX.hours.length ? wxSummary(WX.hours) : null;
     box.innerHTML =
       '<article class="card wx">' +
         '<div class="wx-top">' +
@@ -1090,6 +1179,9 @@
           '<span><b>바람</b> ' + Math.round(w.wind) + 'km/h</span>' +
           (air ? '<span class="wx-air"><i class="airdot ' + airCls + '"></i> 미세먼지 ' + esc(air) + '</span>' : '') +
         '</div>' +
+        (sum
+          ? '<div class="wx-when ' + sum.kind + '"><i></i><span>' + esc(sum.text) + '</span></div>' + wxHourStrip(WX.hours)
+          : '<div class="wx-when calm"><i></i><span>시간대별 예보를 못 불러왔어. 위 ↻를 눌러 다시.</span></div>') +
         '<p class="wx-tip">' + esc(wxTip(m, w)) + '</p>' +
         '<p class="wx-src">' + (w.live
           ? '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'
@@ -1239,50 +1331,111 @@
     renderHot();
   }
 
-  function loadWeather() {
+  function loadWeather(force, done) {
     var base = 'https://api.open-meteo.com/v1/forecast?latitude=' + WX.lat + '&longitude=' + WX.lon +
       '&current=temperature_2m,weather_code,wind_speed_10m' +
+      '&hourly=precipitation,precipitation_probability,weathercode' +
       '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
-      '&timezone=Asia%2FSeoul&forecast_days=1';
-    function done(j) {
+      '&timezone=Asia%2FSeoul&forecast_days=2' +
+      (force ? '&_=' + Date.now() : '');
+    function doneWx(j) {
       try {
         var cur = j.current, d = j.daily;
+        var near = wxTakeHours(j).slice(0, 8);
+        var nearMax = 0;
+        for (var n = 0; n < near.length; n++) { if (near[n].p > nearMax) nearMax = near[n].p; }
         WX.now = {
           temp: Math.round(cur.temperature_2m),
           tmax: Math.round(d.temperature_2m_max[0]),
           tmin: Math.round(d.temperature_2m_min[0]),
           code: cur.weather_code,
-          precip: d.precipitation_probability_max[0] == null ? 0 : d.precipitation_probability_max[0],
+          precip: near.length ? nearMax : (d.precipitation_probability_max[0] == null ? 0 : d.precipitation_probability_max[0]),
           wind: cur.wind_speed_10m,
           pm10: null, pm25: null, at: '', live: true
         };
+        WX.hours = near;
+        WX.updatedAt = Date.now();
         renderWeather();
         renderCourses();
-        loadAir();
-      } catch (e) {}
+        loadAir(force);
+        if (done) done(true);
+      } catch (e) { if (done) done(false); }
     }
     try {
       var ctrl = window.AbortController ? new AbortController() : null;
-      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 7000) : null;
-      fetch(base, ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+      var opts = { cache: 'no-store' };
+      if (ctrl) opts.signal = ctrl.signal;
+      fetch(base, opts).then(function (r) {
         return r.json();
       }).then(function (j) {
         if (timer) clearTimeout(timer);
-        if (j && j.current) done(j);
-      }).catch(function () { if (timer) clearTimeout(timer); });
-    } catch (e) {}
+        if (j && j.current) doneWx(j);
+        else if (done) done(false);
+      }).catch(function () { if (timer) clearTimeout(timer); if (done) done(false); });
+    } catch (e) { if (done) done(false); }
   }
-  function loadAir() {
+  function loadAir(force) {
     var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + WX.lat + '&longitude=' + WX.lon +
-      '&current=pm10,pm2_5&timezone=Asia%2FSeoul';
+      '&current=pm10,pm2_5&timezone=Asia%2FSeoul' +
+      (force ? '&_=' + Date.now() : '');
     try {
-      fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
         if (!WX.now || !j || !j.current) return;
         if (j.current.pm10 != null) WX.now.pm10 = j.current.pm10;
         if (j.current.pm2_5 != null) WX.now.pm25 = j.current.pm2_5;
         renderWeather();
         renderCourses();
       }).catch(function () {});
+    } catch (e) {}
+  }
+
+  // ── 새로고침 — 지금 시각 기준으로 날씨·강수 다시 ────
+  var rfBtn = $('#refreshBtn');
+  var rfBusy = false;
+  function rfSpin(on) {
+    if (!rfBtn) return;
+    rfBtn.classList.toggle('spin', !!on);
+    rfBtn.disabled = !!on;
+  }
+  function refreshNow(manual) {
+    if (rfBusy) return;
+    rfBusy = true;
+    rfSpin(true);
+    var t0 = Date.now();
+    loadWeather(true, function (ok) {
+      var wait = Math.max(0, 520 - (Date.now() - t0));
+      setTimeout(function () {
+        rfBusy = false;
+        rfSpin(false);
+        if (!manual) return;
+        toast(ok ? '지금 기준으로 다시 불러왔어' : '날씨를 못 불러왔어 · 잠시 뒤 ↻ 다시');
+        checkBuild(true);
+      }, wait);
+    });
+  }
+  if (rfBtn) rfBtn.addEventListener('click', function () { refreshNow(true); });
+
+  // 홈 화면 아이콘이 엉뚱한 예전 판을 여는 경우 — 새 판이 있으면 캐시를 건너뛰고 다시 연다
+  function checkBuild(manual) {
+    try {
+      fetch('index.html?cb=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.text(); })
+        .then(function (t) {
+          var m = /<meta\s+name="build"\s+content="([^"]+)"/i.exec(t);
+          var cur = document.querySelector('meta[name="build"]');
+          if (!m || !cur) return;
+          var fresh = m[1];
+          if (!fresh || fresh === cur.getAttribute('content')) return;
+          var tried = 0;
+          try { tried = parseInt(sessionStorage.getItem('sidong.buildfix') || '0', 10) || 0; } catch (e) {}
+          if (tried >= 2) return;
+          try { sessionStorage.setItem('sidong.buildfix', String(tried + 1)); } catch (e) {}
+          if (manual) toast('새 판이 있어서 다시 열어');
+          setTimeout(function () {
+            location.replace(location.pathname + '?b=' + encodeURIComponent(fresh));
+          }, manual ? 600 : 0);
+        }).catch(function () {});
     } catch (e) {}
   }
   $('#walkRoll').addEventListener('click', function () {
@@ -1320,4 +1473,5 @@
   renderBody();
   renderWalk();
   loadWeather();
+  setTimeout(function () { checkBuild(false); }, 1500);
 })();
